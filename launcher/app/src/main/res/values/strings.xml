@@ -111,6 +111,35 @@
     <string name="schedule_hint_browse" translatable="false">OK  edit · ‹ ›  year · Menu  reset all · Back  done</string>
     <string name="schedule_hint_move" translatable="false">↑ ↓  move up or down the list · OK  done</string>
     <string name="schedule_hint_dates" translatable="false">‹ ›  a day (hold for a week) · ↑ ↓  start, end or both · OK  done</string>
+    <string name="schedule_countdown_on" translatable="false">Count down on Home</string>
+    <string name="schedule_countdown_off" translatable="false">Stop the countdown on Home</string>
+    <string name="schedule_countdown_details" translatable="false">counting down on Home: %1$s</string>
+    <string name="schedule_countdown_days" translatable="false">%1$d days</string>
+    <string name="schedule_countdown_tomorrow" translatable="false">tomorrow</string>
+    <string name="schedule_countdown_today" translatable="false">today</string>
+    <!-- season_countdown: the line under the date on Home, upper-cased like it. -->
+    <string name="countdown_days" translatable="false">%1$s in %2$d days</string>
+    <string name="countdown_tomorrow" translatable="false">%1$s tomorrow</string>
+    <string name="countdown_today" translatable="false">%1$s today</string>
+    <!-- season_countdown: each scene's event, in the order of season_names (Season.PICKABLE). -->
+    <string-array name="countdown_names" translatable="false">
+        <item>Autumn</item>
+        <item>Halloween</item>
+        <item>Bonfire Night</item>
+        <item>Christmas</item>
+        <item>Winter</item>
+        <item>Valentine\'s Day</item>
+        <item>Spring</item>
+        <item>Summer</item>
+        <item>New Year</item>
+        <item>Pancake Day</item>
+        <item>St Patrick\'s Day</item>
+        <item>Easter</item>
+        <item>Mother\'s Day</item>
+        <item>Father\'s Day</item>
+        <item>Birthday</item>
+        <item>Anniversary</item>
+    </string-array>
     <string name="animations_state">Animations: %1$s</string>
     <string name="advanced_effects">Advanced effects</string>
     <string name="advanced_effects_state">Advanced effects: %1$s</string>

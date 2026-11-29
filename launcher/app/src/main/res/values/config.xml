@@ -534,6 +534,11 @@
          strip with header_bottom: OK plays or stops it, holding OK opens its station list. The add-on streams; the
          launcher only reads what it publishes and stays offline. Empty is off; a theme can set "radio_source". -->
     <string name="radio_source" translatable="false"></string>
+
+    <!-- season_countdown: the scenes Home counts down to, in a line under the date ("Christmas in 26 days"), as scene
+         names from seasonal_scenes with commas ("christmas,easter"; "own" for seasonal_dates). Only the soonest shows.
+         Rows ticked on Launcher settings' animation schedule replace it. Empty is off. -->
+    <string name="season_countdown" translatable="false"></string>
     <!-- App tiles in greyscale, fading to their own colours only while focused, so the screen stays calm and the
          focused app stands out. Off by default; a theme can set "mono_tiles": true. -->
     <bool name="mono_tiles">false</bool>

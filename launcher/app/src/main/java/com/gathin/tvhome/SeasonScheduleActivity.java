@@ -23,12 +23,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Launcher settings' animation schedule: seasonal_scenes "auto" as a Gantt chart of the year, one row per scene in
  * the order that settles an overlap (the top row wins). OK on a row moves it up or down the list, changes its days or
  * turns it off; Left and Right on the chart show another year (Easter moves). Each change is saved at once as one
- * on-TV choice (SeasonSchedule.KEY), and Home picks it up when it next comes back.
+ * on-TV choice (SeasonSchedule.KEY), and Home picks it up when it next comes back. A row can also count down on
+ * Home (Countdown): its day is marked on the chart, the days left beside its name, saved as Countdown.KEY.
  */
 public final class SeasonScheduleActivity extends Activity {
     @Override
@@ -43,6 +45,8 @@ public final class SeasonScheduleActivity extends Activity {
     private SharedPreferences choices;
     private SeasonSchedule schedule;
     private Map<MonthDay, Scene> own;
+    /** The rows that count down on Home (Countdown.keyOf). */
+    private Set<String> countdown;
     private String[] sceneNames;
     private boolean auto;
     private int year = LocalDate.now().getYear();
@@ -58,6 +62,7 @@ public final class SeasonScheduleActivity extends Activity {
         Config cfg = Config.load(this);
         auto = Season.AUTO.equals(cfg.seasonalScenes.trim().toLowerCase(Locale.ROOT));
         own = Season.parseDates(cfg.seasonalDates);
+        countdown = Countdown.parse(cfg.seasonCountdown);
         sceneNames = getResources().getStringArray(R.array.season_names);
         schedule = SeasonSchedule.parse(choices.getString(SeasonSchedule.KEY, null));
         // Start on the row that plays today.
@@ -75,10 +80,34 @@ public final class SeasonScheduleActivity extends Activity {
         SharedPreferences.Editor e = choices.edit();
         if (next.key().equals(SeasonSchedule.DEFAULT.key())) e.remove(SeasonSchedule.KEY);
         else e.putString(SeasonSchedule.KEY, next.key());
+        changed(e);
+    }
+
+    /** The row's countdown on Home ticked or unticked; saved even when empty, so it wins over the theme's. */
+    private void toggleCountdown(SeasonSchedule.Slot s) {
+        String k = Countdown.keyOf(s);
+        if (!countdown.remove(k)) countdown.add(k);
+        changed(choices.edit().putString(Countdown.KEY, Countdown.key(countdown)));
+    }
+
+    private void changed(SharedPreferences.Editor e) {
         // Home rebuilds when it next resumes because the change count moved (LauncherSettingsActivity.changed).
         e.putLong(Config.SETTINGS_REVISION_KEY, choices.getLong(Config.SETTINGS_REVISION_KEY, 0) + 1).apply();
         setResult(RESULT_OK);
         chart.recompute();
+    }
+
+    private boolean counts(SeasonSchedule.Slot s) {
+        return countdown.contains(Countdown.keyOf(s));
+    }
+
+    /** "26 days", "tomorrow" or "today" to the row's next day; null when it has none (no household dates). */
+    private String left(SeasonSchedule.Slot s) {
+        Countdown.Next n = Countdown.next(s, LocalDate.now(), own);
+        if (n == null) return null;
+        if (n.days == 0) return getString(R.string.schedule_countdown_today);
+        if (n.days == 1) return getString(R.string.schedule_countdown_tomorrow);
+        return getString(R.string.schedule_countdown_days, (int) n.days);
     }
 
     /** OK on a row: what can be done with it. */
@@ -97,6 +126,10 @@ public final class SeasonScheduleActivity extends Activity {
         }
         labels.add(getString(s.on ? R.string.schedule_turn_off : R.string.schedule_turn_on));
         actions.add(() -> save(schedule.toggled(row)));
+        if (!s.own() || !own.isEmpty()) {
+            labels.add(getString(counts(s) ? R.string.schedule_countdown_off : R.string.schedule_countdown_on));
+            actions.add(() -> toggleCountdown(s));
+        }
         if (!s.own() && !schedule.isDefault(row) && !sameDays(s)) {
             labels.add(getString(R.string.schedule_reset_dates));
             actions.add(() -> save(schedule.reset(row)));
@@ -278,14 +311,30 @@ public final class SeasonScheduleActivity extends Activity {
                 text.setTextAlign(Paint.Align.LEFT);
                 text.setTypeface(regular);
                 text.setColor(s.on ? INK : FAINT);
+                float nameEnd = pad + dp(30) + text.measureText(name(s));
                 c.drawText(name(s), pad + dp(30), base, text);
+                float tagEnd = x0 - dp(14);
+                text.setTextAlign(Paint.Align.RIGHT);
+                text.setTextSize(Math.min(dp(11), rh * 0.4f));
+                text.setTypeface(medium);
+                text.setLetterSpacing(0.08f);
                 if (!s.on) {
-                    text.setTextAlign(Paint.Align.RIGHT);
-                    text.setTextSize(Math.min(dp(11), rh * 0.4f));
-                    text.setTypeface(medium);
-                    c.drawText(getString(R.string.schedule_off_tag), x0 - dp(14), base, text);
-                    text.setTextAlign(Paint.Align.LEFT);
+                    c.drawText(getString(R.string.schedule_off_tag), tagEnd, base, text);
+                    tagEnd -= text.measureText(getString(R.string.schedule_off_tag)) + dp(10);
                 }
+                String left = counts(s) ? left(s) : null;
+                if (left != null) {
+                    // The days left, in white, where the name leaves room; a bare number when it is tight.
+                    String tag = left.toUpperCase(Locale.getDefault());
+                    if (tagEnd - text.measureText(tag) < nameEnd + dp(8)) {
+                        long togo = Countdown.next(s, LocalDate.now(), own).days;
+                        tag = togo > 1 ? String.valueOf(togo) : tag;
+                    }
+                    text.setColor(INK);
+                    c.drawText(tag, tagEnd, base, text);
+                }
+                text.setLetterSpacing(0f);
+                text.setTextAlign(Paint.Align.LEFT);
                 drawBars(c, i, s, x0, dayW, cy, rh);
             }
 
@@ -352,6 +401,17 @@ public final class SeasonScheduleActivity extends Activity {
                 }
                 k = end;
             }
+            // Counting down on Home: a white dot, ringed in the background's colour, on each day it counts to.
+            if (counts(s)) {
+                float rad = Math.max(dp(3.5f), bh * 0.42f);
+                for (LocalDate t : Countdown.daysIn(s, year, own)) {
+                    float tx = x0 + (t.getDayOfYear() - 0.5f) * dayW;
+                    fill.setColor(BG);
+                    c.drawCircle(tx, cy, rad + dp(1.5f), fill);
+                    fill.setColor(INK);
+                    c.drawCircle(tx, cy, rad, fill);
+                }
+            }
             // Changing the days: a handle on the edge (or both) the arrows move.
             if (i == row && mode == DATES && !s.own()) {
                 // The start of the run that begins this year, and the end of the run that ends in it (for a run
@@ -381,19 +441,21 @@ public final class SeasonScheduleActivity extends Activity {
                 if (has[row][k]) total++;
                 if (winners[k] == row) mine++;
             }
+            String left = counts(s) ? left(s) : null;
+            String counting = left == null ? "" : "  ·  " + getString(R.string.schedule_countdown_details, left);
             if (s.own()) {
-                return getString(R.string.schedule_details_own, total, mine);
+                return getString(R.string.schedule_details_own, total, mine) + counting;
             }
             String when = s.start.on(year).format(dayMonth) + " – " + s.end(year).format(dayMonth);
             if (s.start.anchor == SeasonSchedule.EASTER) when += " · " + getString(R.string.schedule_moves_easter);
             if (s.start.anchor == SeasonSchedule.FATHERS) when += " · " + getString(R.string.schedule_moves_fathers);
-            if (!s.on) return getString(R.string.schedule_details_off, name(s), when);
+            if (!s.on) return getString(R.string.schedule_details_off, name(s), when) + counting;
             if (mode == DATES) {
                 int which = edge == SeasonSchedule.START ? R.string.schedule_edge_start
                         : edge == SeasonSchedule.END ? R.string.schedule_edge_end : R.string.schedule_edge_both;
                 return getString(R.string.schedule_details_editing, name(s), when, getString(which));
             }
-            return getString(R.string.schedule_details, name(s), when, mine, total);
+            return getString(R.string.schedule_details, name(s), when, mine, total) + counting;
         }
 
         private String hints() {

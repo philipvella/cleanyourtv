@@ -182,6 +182,8 @@ final class Config {
     final boolean dockRadiusMatch;
     /** liquid_glass: the dock band and glass tiles follow Liquid Glass (DockDecoration.drawLiquid, LiquidGlass). */
     final boolean liquidGlass;
+    /** season_countdown: the scenes counted down to under the date (Countdown.parse); the on-TV ticks win. "" is off. */
+    final String seasonCountdown;
     /** weather_place: the place's name under the weather (on by default); weather_mono: the weather all in white. */
     final boolean weatherPlace, weatherMono;
     /** mono_tiles: app tiles in greyscale, in colour only while focused. */
@@ -345,7 +347,7 @@ final class Config {
                    int openOnStartNetworkWait, boolean iconOnlyVpn, String heroText, String heroCaption,
                    boolean headerBottom, boolean pillLabelsOnly, String weatherSource, String uiFont,
                    String captionPosition, boolean smallPills, String heroFont, String seasonalScenes,
-                   List<String> seasonalDates, String latitude, String longitude, boolean nextSunTime, boolean clockGauge, boolean weatherPlace, boolean weatherMono, boolean monoTiles, boolean glassTiles, int contentLift, int heroLineHeight, int dockLift, boolean clockCalendar, String publicHolidays, boolean clockMono, String radioSource, boolean settingsOneClick, int tileScale, boolean dockRadiusMatch, boolean liquidGlass) {
+                   List<String> seasonalDates, String latitude, String longitude, boolean nextSunTime, boolean clockGauge, boolean weatherPlace, boolean weatherMono, boolean monoTiles, boolean glassTiles, int contentLift, int heroLineHeight, int dockLift, boolean clockCalendar, String publicHolidays, boolean clockMono, String radioSource, boolean settingsOneClick, int tileScale, boolean dockRadiusMatch, boolean liquidGlass, String seasonCountdown) {
         this.publicHolidays = publicHolidays;
         this.clockCalendar = clockCalendar;
         this.dockLift = dockLift;
@@ -362,6 +364,7 @@ final class Config {
         this.tileScale = Math.max(50, Math.min(100, tileScale));
         this.dockRadiusMatch = dockRadiusMatch;
         this.liquidGlass = liquidGlass;
+        this.seasonCountdown = seasonCountdown;
         this.nextSunTime = nextSunTime;
         this.seasonalDates = Collections.unmodifiableList(seasonalDates);
         this.latitude = latitude;
@@ -582,6 +585,7 @@ final class Config {
         int tileScale = res.getInteger(R.integer.tile_scale);
         boolean dockRadiusMatch = res.getBoolean(R.bool.dock_radius_match);
         boolean liquidGlass = res.getBoolean(R.bool.liquid_glass);
+        String seasonCountdown = res.getString(R.string.season_countdown).trim();
         boolean weatherPlace = res.getBoolean(R.bool.weather_place), weatherMono = res.getBoolean(R.bool.weather_mono);
         boolean monoTiles = res.getBoolean(R.bool.mono_tiles);
         boolean glassTiles = res.getBoolean(R.bool.glass_tiles);
@@ -725,6 +729,7 @@ final class Config {
             tileScale = json.optInt("tile_scale", tileScale);
             dockRadiusMatch = bool(json, "dock_radius_match", dockRadiusMatch);
             liquidGlass = bool(json, "liquid_glass", liquidGlass);
+            seasonCountdown = string(json, "season_countdown", seasonCountdown);
             weatherPlace = bool(json, "weather_place", weatherPlace);
             weatherMono = bool(json, "weather_mono", weatherMono);
             monoTiles = bool(json, "mono_tiles", monoTiles);
@@ -809,6 +814,8 @@ final class Config {
         // seasonal_scenes: the on-TV pick (Auto, Off or a scene) wins while the theme has the key at all.
         String seasonChoice = choices.getString(SEASON_CHOICE_KEY, null);
         if (seasonChoice != null && !seasonalScenes.isEmpty()) seasonalScenes = seasonChoice;
+        // season_countdown: the rows ticked on the animation schedule, once any have been ticked or unticked there.
+        seasonCountdown = choices.getString(Countdown.KEY, seasonCountdown);
         String wallpaperOrder = json == null ? WallpaperRotation.ORDER_SHUFFLE
                 : string(json, "wallpaper_order", WallpaperRotation.ORDER_SHUFFLE);
         // An unknown order must not silently change how an existing collection rotates.
@@ -851,7 +858,7 @@ final class Config {
                 Math.max(0, Math.min(600, openOnStartNetworkWait)), iconOnlyVpn, heroText, heroCaption, headerBottom,
                 pillLabelsOnly, weatherSource, uiFont, captionPosition, smallPills, heroFont, seasonalScenes, seasonalDates,
                 latitude, longitude, nextSunTime, clockGauge, weatherPlace, weatherMono, monoTiles, glassTiles, Math.max(0, Math.min(120, contentLift)),
-                Math.max(70, Math.min(130, heroLineHeight)), Math.max(0, Math.min(120, dockLift)), clockCalendar, publicHolidays, clockMono, radioSource, settingsOneClick, tileScale, dockRadiusMatch, liquidGlass);
+                Math.max(70, Math.min(130, heroLineHeight)), Math.max(0, Math.min(120, dockLift)), clockCalendar, publicHolidays, clockMono, radioSource, settingsOneClick, tileScale, dockRadiusMatch, liquidGlass, seasonCountdown);
     }
 
     /**

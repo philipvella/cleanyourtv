@@ -157,7 +157,7 @@ public final class LauncherSettingsActivity extends Activity {
             choices.edit().remove("columns").remove(Config.ROWS_BELOW_DOCK_KEY).remove("animations")
                     .remove("advanced_effects").remove(Config.WALLPAPER_CHOICE_KEY)
                     .remove(Config.DOCK_OPACITY_KEY).remove(OpenOnStart.KEY).remove(Config.SEASON_CHOICE_KEY)
-                    .remove(SeasonSchedule.KEY).commit();
+                    .remove(SeasonSchedule.KEY).remove(Countdown.KEY).commit();
             Config current = Config.load(this);
             columns = current.columns;
             rowsBelowDock = current.rowsBelowDock;
@@ -459,7 +459,7 @@ public final class LauncherSettingsActivity extends Activity {
                 || choices.contains("animations") || choices.contains("advanced_effects")
                 || choices.contains(Config.WALLPAPER_CHOICE_KEY) || choices.contains(Config.DOCK_OPACITY_KEY)
                 || choices.contains(OpenOnStart.KEY) || choices.contains(Config.SEASON_CHOICE_KEY)
-                || choices.contains(SeasonSchedule.KEY);
+                || choices.contains(SeasonSchedule.KEY) || choices.contains(Countdown.KEY);
     }
 
     private void open(Intent intent) {

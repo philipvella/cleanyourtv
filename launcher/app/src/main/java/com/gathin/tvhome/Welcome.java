@@ -2,6 +2,7 @@ package com.gathin.tvhome;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -18,7 +19,10 @@ import android.widget.LinearLayout;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
 
+import java.time.MonthDay;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
@@ -141,6 +145,12 @@ final class Welcome {
     private double sunLat, sunLon;
     private Handler main;
     private final Runnable sunTick = this::sunTick;
+    /** season_countdown: the line under the date, what it counts to, and the tick just after midnight; null when off. */
+    private TextView countdownLine;
+    private Set<String> countdownPicks;
+    private SeasonSchedule countdownSchedule;
+    private Map<MonthDay, Season.Scene> countdownOwn;
+    private final Runnable countdownTick = this::countdownTick;
 
     private Welcome(Activity activity) {
         this.activity = activity;
@@ -150,7 +160,8 @@ final class Welcome {
     static boolean wanted(Config cfg) {
         return !cfg.heroText.isEmpty() || !cfg.heroCaption.isEmpty() || cfg.headerBottom || cfg.pillLabelsOnly
                 || !cfg.weatherSource.isEmpty() || cfg.smallPills || (!cfg.radioSource.isEmpty() && cfg.headerBottom)
-                || ((cfg.nextSunTime || cfg.clockGauge) && !cfg.latitude.isEmpty());
+                || ((cfg.nextSunTime || cfg.clockGauge) && !cfg.latitude.isEmpty())
+                || !Countdown.parse(cfg.seasonCountdown).isEmpty();
     }
 
     /**
@@ -188,6 +199,7 @@ final class Welcome {
         }
         if (cfg.smallPills) w.smallPills();
         if (cfg.nextSunTime) w.addSunLine(cfg, main);
+        w.addCountdownLine(cfg, main);
         w.clockMono = cfg.clockMono;
         if (cfg.clockGauge && cfg.headerBottom) w.addClockGauge(cfg, root, main);
         if (!cfg.weatherSource.isEmpty()) {
@@ -577,6 +589,70 @@ final class Welcome {
         lp.topMargin = Math.round(6 * density);
         column.addView(sunLine, column.indexOfChild(date) + 1, lp);
         this.main = main;
+    }
+
+    /** season_countdown: one line under the date (and the sun line), in the date's type: "Christmas in 26 days". */
+    private void addCountdownLine(Config cfg, Handler main) {
+        countdownPicks = Countdown.parse(cfg.seasonCountdown);
+        if (countdownPicks.isEmpty()) return;
+        TextView date = activity.findViewById(R.id.date);
+        if (date == null || !(date.getParent() instanceof LinearLayout)) return;
+        LinearLayout column = (LinearLayout) date.getParent();
+        countdownSchedule = SeasonSchedule.parse(activity.getSharedPreferences(Config.SETTINGS_NAME, Context.MODE_PRIVATE)
+                .getString(SeasonSchedule.KEY, null));
+        countdownOwn = Season.parseDates(cfg.seasonalDates);
+        countdownLine = new TextView(activity);
+        countdownLine.setTextSize(TypedValue.COMPLEX_UNIT_PX, date.getTextSize());
+        countdownLine.setTypeface(date.getTypeface());
+        countdownLine.setLetterSpacing(date.getLetterSpacing());
+        countdownLine.setTextColor(date.getCurrentTextColor());
+        countdownLine.setIncludeFontPadding(date.getIncludeFontPadding());
+        countdownLine.setSingleLine(true);
+        countdownLine.setGravity(date.getGravity());
+        softShadow(countdownLine);
+        // Wrapping its text, so a line longer than the date widens the column instead of being cut at its start.
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.gravity = ((LinearLayout.LayoutParams) date.getLayoutParams()).gravity;
+        lp.topMargin = Math.round(6 * density);
+        int after = column.indexOfChild(sunLine != null && sunLine.getParent() == column ? sunLine : date);
+        column.addView(countdownLine, after + 1, lp);
+        this.main = main;
+        countdownTick();
+    }
+
+    /** The countdown's text for today, then again just after the next midnight. */
+    private void countdownTick() {
+        if (countdownLine == null) return;
+        if (main != null) main.removeCallbacks(countdownTick);
+        java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+        java.time.LocalDate today = java.time.LocalDate.now(zone);
+        Countdown.Next next = Countdown.soonest(countdownSchedule, countdownPicks, today, countdownOwn);
+        if (next == null) {
+            countdownLine.setVisibility(View.GONE);
+        } else {
+            String name = countdownName(next.scene);
+            String text = next.days == 0 ? activity.getString(R.string.countdown_today, name)
+                    : next.days == 1 ? activity.getString(R.string.countdown_tomorrow, name)
+                    : activity.getString(R.string.countdown_days, name, (int) next.days);
+            countdownLine.setText(text.toUpperCase(Locale.getDefault()));
+            countdownLine.setVisibility(View.VISIBLE);
+        }
+        // The clock block is drawn through its own bitmap (PlainTextFrame).
+        if (clockFrame != null) clockFrame.invalidate();
+        if (main != null) {
+            long untilMidnight = java.time.Duration.between(java.time.ZonedDateTime.now(zone),
+                    today.plusDays(1).atStartOfDay(zone)).toMillis();
+            main.postDelayed(countdownTick, Math.max(1_000L, untilMidnight + 1_000L));
+        }
+    }
+
+    private String countdownName(Season.Scene scene) {
+        String[] names = activity.getResources().getStringArray(R.array.countdown_names);
+        for (int i = 0; i < Season.PICKABLE.length && i < names.length; i++) {
+            if (Season.PICKABLE[i] == scene) return names[i];
+        }
+        return Season.keyOf(scene);
     }
 
     /** The theme's latitude and longitude as numbers; false when either is missing or not a number. */
@@ -1263,6 +1339,7 @@ final class Welcome {
         radioShown = true;
         animateRadio();
         if (sunLine != null || clockGauge != null) sunTick();
+        countdownTick();
     }
 
     void stop() {
@@ -1271,6 +1348,7 @@ final class Welcome {
         radioShown = false;
         if (main != null) main.removeCallbacks(radioTick);
         if (main != null) main.removeCallbacks(sunTick);
+        if (main != null) main.removeCallbacks(countdownTick);
     }
 
     void homeAgain() {
@@ -1284,5 +1362,6 @@ final class Welcome {
         radioShown = false;
         if (main != null) main.removeCallbacks(radioTick);
         if (main != null) main.removeCallbacks(sunTick);
+        if (main != null) main.removeCallbacks(countdownTick);
     }
 }
